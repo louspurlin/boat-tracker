@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Boats at sea</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,400;1,500&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --sea:#0C1822; --land:#17262F; --coast:#3B5160; --grid:rgba(233,223,200,0.09); --ink:#E9DFC8; --boat:#F0B86E; --card:rgba(12,24,34,0.92); --rec:#6FC3B2; --line:rgba(233,223,200,0.12); --soft:rgba(233,223,200,0.3); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg, var(--sea)); }
+  body { font-family: Inter, system-ui, sans-serif; color: var(--ink); -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  #stage { position: absolute; left: 50%; top: 50%; width: 1280px; height: 800px; overflow: hidden; transform-origin: 0 0; background: var(--bg, var(--sea)); }
+  svg#map { position: absolute; inset: 0; display: block; }
+  .serif { font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-weight: 400; }
+  .caps { text-transform: uppercase; letter-spacing: .16em; }
+  .muted { opacity: .7; }
+  button { font: inherit; color: inherit; }
+
+  /* Boats */
+  .mark { position: absolute; width: 0; height: 0; }
+  .hit { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; cursor: pointer; color: var(--boat); }
+  .hit:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; border-radius: 50%; }
+  .ping { position: absolute; left: 10px; top: 10px; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--boat); box-sizing: border-box; animation: ping 2.8s ease-out infinite; }
+  @keyframes ping { 0% { transform: scale(.6); opacity: .55 } 100% { transform: scale(2.6); opacity: 0 } }
+  .dot { position: absolute; border-radius: 50%; box-sizing: border-box; }
+  .anchor { position: absolute; left: 7px; top: 7px; }
+  .label { position: absolute; top: -12px; white-space: nowrap; pointer-events: none; }
+  .label .row { display: flex; align-items: baseline; gap: 8px; }
+  .label.left { right: 18px; text-align: right; }
+  .label.left .row { flex-direction: row-reverse; }
+  .label.right { left: 18px; }
+  .label .nm { font-size: 19px; line-height: 1.05; }
+  .label .kn { font-size: 11px; font-variant-numeric: tabular-nums; letter-spacing: .04em; color: var(--boat); }
+  .label .ch { font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; opacity: .62; margin-top: 3px; }
+
+  /* Corners */
+  #topline { position: absolute; left: 56px; top: 44px; font-size: 11px; letter-spacing: .18em; text-transform: uppercase; opacity: .7; }
+  #stale { position: absolute; left: 56px; top: 66px; font-size: 11px; letter-spacing: .06em; color: var(--boat); display: none; }
+  #gear { position: absolute; right: 40px; top: 30px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; opacity: .55; cursor: pointer; }
+  #titleblock { position: absolute; left: 56px; bottom: 46px; pointer-events: none; max-width: 760px; }
+  #title { font-size: 68px; line-height: 1; letter-spacing: -.01em; }
+  #title.small { font-size: 56px; }
+  #count { margin-top: 14px; font-size: 12px; }
+  #layup { margin-top: 10px; font-size: 20px; opacity: .85; display: none; }
+  #corner { position: absolute; right: 56px; bottom: 52px; display: flex; flex-direction: column; align-items: flex-end; gap: 22px; pointer-events: none; }
+  .key { display: flex; flex-direction: column; gap: 9px; font-size: 10px; }
+  .key div { display: flex; align-items: center; gap: 10px; }
+  .key span.sw { width: 7px; height: 7px; border-radius: 50%; }
+  .scale { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; opacity: .6; }
+  .scale .bar { height: 5px; border: 1px solid currentColor; border-top: 0; }
+  .scale .txt { font-size: 10px; }
+
+  /* Card */
+  #card { position: absolute; right: 40px; bottom: 40px; width: 310px; box-sizing: border-box; padding: 22px 24px 20px; background: var(--card); border: 1px solid var(--grid); border-radius: 4px; display: none; }
+  #card .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  #card .c-ch { font-size: 10px; opacity: .65; }
+  #card .c-name { font-size: 32px; line-height: 1.05; margin-top: 6px; }
+  #card .c-note { font-size: 13px; margin-top: 8px; opacity: .85; }
+  #card .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--grid); }
+  #card .k { font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; opacity: .6; }
+  #card .v { font-size: 13px; margin-top: 4px; }
+  #card .foot { font-size: 11px; margin-top: 14px; opacity: .65; line-height: 1.5; }
+  #pin { flex: none; width: 44px; height: 44px; display: none; align-items: center; justify-content: center; border-radius: 50%; cursor: pointer; background: transparent; border: 1px solid var(--grid); }
+  #pin.on { color: var(--boat); border-color: var(--boat); background: var(--boat14); }
+
+  #dim { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 2s; }
+
+  /* Settings */
+  #settings { position: absolute; inset: 0; box-sizing: border-box; padding: 44px 56px; background: var(--sea); display: none; flex-direction: column; gap: 30px; }
+  #settings.open { display: flex; }
+  .s-head { display: flex; align-items: flex-end; justify-content: space-between; }
+  .s-head h1 { margin: 8px 0 0; font-size: 52px; line-height: 1; }
+  .done { height: 48px; padding: 0 28px; border: 1px solid var(--soft); border-radius: 24px; background: transparent; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
+  .s-body { display: flex; gap: 60px; flex: 1; min-height: 0; }
+  .s-left { width: 440px; display: flex; flex-direction: column; gap: 30px; }
+  .s-right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .s-label { font-size: 11px; opacity: .7; }
+  .regions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+  .pill { height: 52px; padding: 0 18px; border-radius: 26px; cursor: pointer; font-size: 15px; text-align: left; border: 1px solid var(--soft); background: transparent; }
+  .pill.small { height: 38px; border-radius: 19px; font-size: 13px; padding: 0 16px; }
+  .pill.on { border-color: var(--boat); color: var(--boat); background: var(--boat14); }
+  .srow { display: flex; align-items: center; justify-content: space-between; min-height: 48px; border-bottom: 1px solid var(--line); gap: 16px; font-size: 15px; }
+  .switch { position: relative; flex: none; width: 50px; height: 30px; padding: 0; border-radius: 15px; cursor: pointer; border: 1px solid var(--soft); background: transparent; }
+  .switch span { position: absolute; top: 5px; left: 5px; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); opacity: .5; transition: left .15s; }
+  .switch[aria-checked="true"] { border-color: var(--boat); background: var(--boat18); }
+  .switch[aria-checked="true"] span { left: 25px; background: var(--boat); opacity: 1; }
+  .boatlist { overflow-y: auto; flex: 1; min-height: 0; }
+  .brow { display: flex; align-items: center; gap: 16px; min-height: 54px; border-bottom: 1px solid var(--line); }
+  .brow .bdot { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--boat); box-sizing: border-box; }
+  .brow .bname { font-size: 22px; }
+  .brow .bch { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; opacity: .62; }
+  .brow .bsrc { font-size: 11px; opacity: .62; width: 150px; text-align: right; }
+  .brow .x { width: 36px; height: 36px; border: 0; background: transparent; cursor: pointer; opacity: .6; font-size: 20px; }
+  .add { display: flex; gap: 10px; margin-top: 6px; }
+  .add input { height: 48px; box-sizing: border-box; padding: 0 18px; background: transparent; border: 1px solid var(--soft); border-radius: 24px; color: var(--ink); font: inherit; font-size: 14px; min-width: 0; }
+  .add input::placeholder { color: var(--ink); opacity: .5; }
+  .add .go { height: 48px; padding: 0 24px; border: 0; border-radius: 24px; background: var(--boat); color: var(--sea); font-size: 13px; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; }
+  .hint { font-size: 11.5px; opacity: .6; line-height: 1.5; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="map" width="1280" height="800" viewBox="0 0 1280 800" aria-hidden="true">
+    <g id="g-grat" fill="none" stroke-width="1"></g>
+    <g id="g-land" stroke-width="1" stroke-linejoin="round"></g>
+    <g id="g-labels"></g>
+    <g id="g-tracks" fill="none" stroke-width="1.4" stroke-dasharray="1 5" stroke-linecap="round"></g>
+    <g id="g-ships"></g>
+  </svg>
+  <div id="marks"></div>
+
+  <div id="topline"></div>
+  <div id="stale"></div>
+  <button id="gear" type="button" aria-label="Settings: choose waters and boats">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 7h4M16 7h4M4 17h10M18 17h2"></path><circle cx="12" cy="7" r="2"></circle><circle cx="16" cy="17" r="2"></circle></svg>
+  </button>
+
+  <div id="titleblock">
+    <div id="title" class="serif"></div>
+    <div id="count" class="caps muted"></div>
+    <div id="layup" class="serif"></div>
+  </div>
+  <div id="corner"></div>
+
+  <div id="card" role="dialog" aria-live="polite">
+    <div class="top">
+      <div style="min-width:0">
+        <div class="c-ch caps"></div>
+        <div class="c-name serif"></div>
+      </div>
+      <button id="pin" type="button" aria-label="Keep name on map" aria-pressed="false">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l-1 6 4 4H6l4-4z"></path><path d="M12 13v8"></path></svg>
+      </button>
+    </div>
+    <div class="c-note"></div>
+    <div class="grid">
+      <div><div class="k">Status</div><div class="v c-status"></div></div>
+      <div><div class="k">Speed</div><div class="v c-speed"></div></div>
+      <div><div class="k">Heading</div><div class="v c-hdg"></div></div>
+    </div>
+    <div class="foot c-foot"></div>
+  </div>
+
+  <div id="dim"></div>
+
+  <div id="settings" role="dialog" aria-label="Settings">
+    <div class="s-head">
+      <div>
+        <div class="caps s-label">Settings</div>
+        <h1 class="serif">What to watch</h1>
+      </div>
+      <button class="done" type="button" id="done">Done</button>
+    </div>
+    <div class="s-body">
+      <div class="s-left">
+        <section>
+          <div class="caps s-label">Waters</div>
+          <div class="regions" id="regions"></div>
+        </section>
+        <section>
+          <div class="caps s-label" style="margin-bottom:8px">Display</div>
+          <div class="srow"><span>Style</span><div style="display:flex;gap:6px" id="themes"></div></div>
+          <div id="switches"></div>
+        </section>
+        <div class="hint" id="datainfo"></div>
+      </div>
+      <section class="s-right">
+        <div class="caps s-label" style="display:flex;justify-content:space-between"><span>Boats</span><span id="followcount"></span></div>
+        <div class="boatlist" id="boatlist"></div>
+        <form class="add" id="addform" autocomplete="off">
+          <label for="add-name" class="sr">Boat name</label>
+          <input id="add-name" type="text" placeholder="Add a boat — name" style="flex:1.3">
+          <label for="add-mmsi" class="sr">MMSI number</label>
+          <input id="add-mmsi" type="text" inputmode="numeric" placeholder="9-digit MMSI" style="flex:1">
+          <button class="go" type="submit">Add</button>
+        </form>
+        <div class="hint">A boat added here is saved on this screen only. It gets positions once its MMSI is also in boats.json on GitHub, where the updater reads it.</div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- constants ---------- */
+  var REGIONS = [
+    { id: 'world', label: 'Whole world' },
+    { id: 'atlantic', label: 'Atlantic' },
+    { id: 'caribbean', label: 'Caribbean' },
+    { id: 'mediterranean', label: 'Mediterranean' },
+    { id: 'pacific', label: 'Pacific' },
+    { id: 'greatlakes', label: 'Great Lakes' }
+  ];
+  var THEMES = {
+    'Night': { sea: '#0C1822', land: '#17262F', coast: '#3B5160', grid: 'rgba(233,223,200,0.09)', ink: '#E9DFC8', boat: '#F0B86E', card: 'rgba(12,24,34,0.92)', rec: '#6FC3B2', line: 'rgba(233,223,200,0.12)', soft: 'rgba(233,223,200,0.3)' },
+    'Chart paper': { sea: '#EEE7D8', land: '#DDD2BB', coast: '#A69676', grid: 'rgba(31,49,64,0.12)', ink: '#1F3140', boat: '#B4472A', card: 'rgba(244,239,228,0.95)', rec: '#1F7A8C', line: 'rgba(31,49,64,0.14)', soft: 'rgba(31,49,64,0.3)' }
+  };
+  var NAV = { 0: 'Underway', 1: 'At anchor', 2: 'Not under command', 3: 'Restricted', 4: 'Constrained', 5: 'Moored', 6: 'Aground', 7: 'Fishing', 8: 'Sailing' };
+  var REFRESH_MS = 5 * 60 * 1000;
+  var STALE_HOURS = 3;
+  var FRESH_HOURS = 6;          // a fix older than this is shown as "last seen"
+  var LAKE_LABELS = [
+    ['Lake Superior', 47.75, -87.6, 0], ['Lake Michigan', 43.9, -87.15, -78], ['Lake Huron', 44.35, -82.55, 0],
+    ['Lake Erie', 42.2, -81.3, -22], ['Lake Ontario', 43.62, -77.9, 0], ['Georgian Bay', 45.4, -80.75, -50]
+  ];
+  var CITIES = [
+    ['Duluth', 46.78, -92.1, 'start'], ['Thunder Bay', 48.38, -89.25, 'end'], ['Sault Ste. Marie', 46.5, -84.35, 'start'],
+    ['Chicago', 41.88, -87.63, 'end'], ['Milwaukee', 43.04, -87.91, 'end'], ['Detroit', 42.33, -83.05, 'end'],
+    ['Cleveland', 41.5, -81.69, 'middle'], ['Toronto', 43.65, -79.38, 'end']
+  ];
+
+  /* ---------- settings (kept on this device) ---------- */
+  var KEY = 'boatTracker.v1';
+  var defaults = { region: 'world', theme: 'Night', names: true, tracks: true, dim: true, byType: true, off: {}, extra: [], pins: {} };
+  var S = (function () {
+    try { var s = JSON.parse(localStorage.getItem(KEY) || '{}'); return Object.assign({}, defaults, s); }
+    catch (e) { return Object.assign({}, defaults); }
+  })();
+  function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+  /* ---------- state ---------- */
+  var config = { boats: [] }, positions = { boats: {} }, lakes = { ships: {} };
+  var maps = {}, R = null, selected = null, loadError = false;
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------- helpers ---------- */
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function hoursSince(iso) { if (!iso) return Infinity; var t = Date.parse(iso); return isNaN(t) ? Infinity : (Date.now() - t) / 3600000; }
+  function ago(iso) {
+    var h = hoursSince(iso); if (h === Infinity) return 'never';
+    var m = Math.round(h * 60);
+    if (m < 2) return 'just now'; if (m < 60) return m + ' min ago';
+    if (h < 36) return Math.round(h) + ' h ago';
+    var d = Math.round(h / 24); return d + (d === 1 ? ' day ago' : ' days ago');
+  }
+  function monthYear(s) {
+    if (!s) return '';
+    var p = s.split('-'); var d = new Date(+p[0], (+p[1] || 1) - 1, +p[2] || 1);
+    return d.toLocaleDateString(undefined, p.length > 2 ? { day: 'numeric', month: 'short', year: 'numeric' } : { month: 'short', year: 'numeric' });
+  }
+  function stamp(iso) {
+    var d = new Date(iso); if (isNaN(d)) return '';
+    return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  }
+  function project(lat, lon) {
+    var l = lon + R.rot; l = ((l + 180) % 360 + 360) % 360 - 180;
+    var phi = Math.max(-85, Math.min(85, lat)) * Math.PI / 180;
+    return [R.tx + R.k * l * Math.PI / 180, R.ty - R.k * Math.log(Math.tan(Math.PI / 4 + phi / 2))];
+  }
+  function onScreen(p, m) { m = m || 0; return p[0] >= -m && p[0] <= 1280 + m && p[1] >= -m && p[1] <= 800 + m; }
+  // On GitHub Pages, read data straight from the repository so new positions show up
+  // as soon as the updater saves them (the Pages copy can lag behind).
+  var DATA_BASE = (function () {
+    var m = location.hostname.match(/^([^.]+)\.github\.io$/), repo = location.pathname.split('/')[1];
+    return m && repo ? 'https://raw.githubusercontent.com/' + m[1] + '/' + repo + '/main/' : '';
+  })();
+  function fetchJSON(url) {
+    return fetch(url + (url.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); });
+  }
+  function shipKind(s) {
+    var t = s.type;
+    if (t === 36 || t === 37) return 'rec';
+    if (t == null && s.cls === 'B') return 'rec';
+    return 'com';
+  }
+  function typeName(t, cls) {
+    if (t == null) return cls === 'B' ? 'Small craft' : 'Vessel';
+    if (t === 36) return 'Sailing vessel'; if (t === 37) return 'Pleasure craft'; if (t === 30) return 'Fishing';
+    if (t === 31 || t === 32 || t === 52) return 'Tug'; if (t === 33) return 'Dredger'; if (t === 35) return 'Military';
+    if (t >= 40 && t < 50) return 'High-speed craft'; if (t === 50) return 'Pilot boat'; if (t === 51) return 'Search & rescue';
+    if (t === 55) return 'Law enforcement'; if (t >= 60 && t < 70) return 'Passenger';
+    if (t >= 70 && t < 80) return 'Cargo / laker'; if (t >= 80 && t < 90) return 'Tanker';
+    return 'Vessel';
+  }
+  function titleCase(s) { return String(s || '').toLowerCase().replace(/\b([a-z])/g, function (m) { return m.toUpperCase(); }).replace(/\bIi\b/g, 'II').replace(/\bIii\b/g, 'III'); }
+
+  /* ---------- theme & layout ---------- */
+  function applyTheme() {
+    var t = THEMES[S.theme] || THEMES.Night, st = document.documentElement.style;
+    Object.keys(t).forEach(function (k) { st.setProperty('--' + k, t[k]); });
+    var n = parseInt(t.boat.slice(1), 16), rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(',');
+    [14, 18, 40, 50].forEach(function (a) { st.setProperty('--boat' + a, 'rgba(' + rgb + ',' + a / 100 + ')'); });
+    st.setProperty('--bg', S.region === 'greatlakes' ? t.land : t.sea);
+  }
+  function fit() {
+    var s = Math.min(window.innerWidth / 1280, window.innerHeight / 800);
+    $('stage').style.transform = 'scale(' + s + ') translate(-50%, -50%)';
+  }
+
+  /* ---------- the boat list (config + boats added on this screen) ---------- */
+  function allBoats() {
+    var list = (config.boats || []).map(function (b) { return Object.assign({}, b); });
+    (S.extra || []).forEach(function (b) { list.push(Object.assign({ local: true }, b)); });
+    return list;
+  }
+  function boatView(b) {
+    var p = b.mmsi && positions.boats ? positions.boats[String(b.mmsi)] : null;
+    var v = { id: b.id, b: b, name: b.name, ch: b.channel || '', note: b.boat || '' };
+    if (p && p.lat != null) {
+      var h = hoursSince(p.t), fresh = h < FRESH_HOURS;
+      v.lat = p.lat; v.lon = p.lon; v.t = p.t; v.src = 'AIS';
+      v.sog = p.sog; v.hdg = p.hdg != null ? p.hdg : p.cog;
+      v.moving = fresh && p.sog != null && p.sog >= 1;
+      v.stale = !fresh;
+      v.status = !fresh ? 'Last seen' : (NAV[p.nav] && !(p.nav === 0 && !v.moving) ? NAV[p.nav] : (v.moving ? 'Underway' : 'Stopped'));
+      v.kn = p.sog != null ? p.sog.toFixed(1) + ' kn' : '';
+      v.track = p.track || [];
+      v.foot = (fresh ? 'Last position ' + ago(p.t) : 'Last seen ' + stamp(p.t)) + ' · via AIS';
+    } else if (b.lastSeen && b.lastSeen.lat != null) {
+      var ls = b.lastSeen;
+      v.lat = ls.lat; v.lon = ls.lon; v.src = ls.source; v.moving = false; v.stale = true; v.noAis = true;
+      v.status = 'Last seen'; v.kn = ls.date ? monthYear(ls.date) : ''; v.track = [];
+      v.foot = 'Last seen ' + (ls.date ? monthYear(ls.date) + ' · ' : '') + esc(ls.place) + (ls.source ? ' · via ' + esc(ls.source) : '');
+      v.note = (b.boat ? b.boat + ' · ' : '') + 'No AIS signal';
+    } else {
+      v.offmap = true;
+      var l2 = b.lastSeen || {};
+      v.listSrc = b.mmsi ? 'Waiting for AIS' : (l2.date ? 'Last seen ' + monthYear(l2.date) : 'No AIS');
+    }
+    if (!v.offmap) v.listSrc = v.src === 'AIS' ? (v.stale ? 'AIS · ' + ago(v.t) : 'AIS · live') : 'Last seen ' + (b.lastSeen && b.lastSeen.date ? monthYear(b.lastSeen.date) : '');
+    return v;
+  }
+
+  /* ---------- drawing ---------- */
+  function drawMap() {
+    var t = THEMES[S.theme] || THEMES.Night;
+    var lakesView = S.region === 'greatlakes';
+    $('g-grat').innerHTML = '<path d="' + R.grat + '" stroke="' + t.grid + '"></path>';
+    $('g-land').innerHTML = lakesView
+      ? '<path d="' + R.lakes + '" fill="' + t.sea + '" stroke="' + t.coast + '"></path>'
+      : '<path d="' + R.land + '" fill="' + t.land + '" stroke="' + t.coast + '"></path>';
+    var lab = '';
+    if (lakesView) {
+      lab += '<g fill="' + t.ink + '" font-family="Cormorant Garamond, Georgia, serif" font-style="italic" font-size="17" letter-spacing="3" opacity="0.42">';
+      LAKE_LABELS.forEach(function (L) { var p = project(L[1], L[2]); lab += '<text x="' + p[0].toFixed(1) + '" y="' + p[1].toFixed(1) + '" transform="rotate(' + L[3] + ' ' + p[0].toFixed(1) + ' ' + p[1].toFixed(1) + ')" text-anchor="middle">' + L[0] + '</text>'; });
+      lab += '</g><g fill="' + t.ink + '" font-family="Inter, sans-serif" font-size="10" letter-spacing="1.2" opacity="0.5">';
+      CITIES.forEach(function (C) {
+        var p = project(C[1], C[2]), dx = C[3] === 'start' ? 8 : C[3] === 'end' ? -8 : 0, dy = C[3] === 'middle' ? 16 : 4;
+        lab += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="2"></circle><text x="' + (p[0] + dx).toFixed(1) + '" y="' + (p[1] + dy).toFixed(1) + '" text-anchor="' + C[3] + '">' + C[0] + '</text>';
+      });
+      lab += '</g>';
+    }
+    $('g-labels').innerHTML = lab;
+  }
+
+  function placeLabels(items) {
+    // Greedy: try right, then left, then nudge up/down so names don't overlap.
+    // Keep clear of the date line, settings button, title and scale bar.
+    var boxes = [[40, 28, 560, 80], [1170, 20, 1280, 90], [40, 650, 780, 800], [1030, 680, 1280, 800]];
+    items.sort(function (a, b) { return a.p[1] - b.p[1]; });
+    items.forEach(function (it) {
+      var w = Math.max(it.name.length * 8.6 + (it.kn ? it.kn.length * 7 + 8 : 0), it.ch.length * 7.2) + 20, h = 38;
+      var tries = [];
+      var preferLeft = it.p[0] > 1280 - w - 60;
+      [0, -22, 22, -40, 40].forEach(function (dy) {
+        tries.push({ side: preferLeft ? 'left' : 'right', dy: dy });
+        tries.push({ side: preferLeft ? 'right' : 'left', dy: dy });
+      });
+      var pick = tries[0];
+      for (var i = 0; i < tries.length; i++) {
+        var c = tries[i], x0 = c.side === 'right' ? it.p[0] + 16 : it.p[0] - 16 - w, y0 = it.p[1] - 14 + c.dy;
+        if (x0 < 8 || x0 + w > 1272 || y0 < 90) continue;
+        var hit = boxes.some(function (b) { return x0 < b[2] && x0 + w > b[0] && y0 < b[3] && y0 + h > b[1]; });
+        if (!hit) { pick = c; boxes.push([x0, y0, x0 + w, y0 + h]); break; }
+      }
+      it.side = pick.side; it.dy = pick.dy;
+    });
+  }
+
+  function boatMarkHTML(v, opts) {
+    var on = selected && selected.kind === 'boat' && selected.id === v.id;
+    var size = on ? 11 : 8, off = 16 - size / 2;
+    var inner = '';
+    if (v.moving) {
+      inner += '<span class="ping"></span><span class="dot" style="left:' + off + 'px;top:' + off + 'px;width:' + size + 'px;height:' + size + 'px;background:var(--boat);box-shadow:0 0 ' + (on ? 18 : 10) + 'px var(--boat40)"></span>';
+    } else if (v.stale && v.noAis) {
+      inner += '<span class="dot" style="left:' + off + 'px;top:' + off + 'px;width:' + size + 'px;height:' + size + 'px;border:1.5px dashed var(--boat);opacity:.85"></span>';
+    } else {
+      inner += '<svg class="anchor" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="left:7px;top:7px;opacity:' + (v.stale ? 0.7 : 1) + ';filter:drop-shadow(0 0 6px var(--boat50))"><circle cx="12" cy="5" r="2.2"></circle><path d="M12 7.2V21M8 11h8M4.5 13.5a7.5 7.5 0 0 0 15 0"></path><path d="M4.5 13.5l-1.5 1.5M4.5 13.5l2 .8M19.5 13.5l1.5 1.5M19.5 13.5l-2 .8"></path></svg>';
+    }
+    var html = '<div class="mark" style="left:' + v.p[0].toFixed(1) + 'px;top:' + v.p[1].toFixed(1) + 'px">' +
+      '<button class="hit" type="button" data-kind="' + opts.kind + '" data-id="' + esc(v.id) + '" aria-label="' + esc(v.name + ', ' + v.status) + '">' + inner + '</button>';
+    if (opts.label) {
+      html += '<div class="label ' + v.side + '" style="margin-top:' + (v.dy || 0) + 'px;opacity:' + (on ? 1 : 0.9) + '"><div class="row"><span class="nm serif">' + esc(v.name) + '</span>' +
+        (v.kn ? '<span class="kn">' + esc(v.kn) + '</span>' : '') + '</div><div class="ch">' + esc(v.ch) + '</div></div>';
+    }
+    return html + '</div>';
+  }
+
+  function render() {
+    if (!R) return;
+    applyTheme();
+    var t = THEMES[S.theme] || THEMES.Night;
+    var lakesView = S.region === 'greatlakes';
+    var views = allBoats().filter(function (b) { return !S.off[b.id]; }).map(boatView);
+    var shown = views.filter(function (v) { if (v.offmap) return false; v.p = project(v.lat, v.lon); return onScreen(v.p, 0); });
+
+    // tracks
+    var tr = '';
+    if (S.tracks) {
+      shown.forEach(function (v) {
+        if (!v.track || v.track.length < 2) return;
+        var d = '', prev = null;
+        v.track.forEach(function (pt) {
+          var q = project(pt[0], pt[1]);
+          d += (prev && Math.abs(q[0] - prev[0]) < 400 ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1);
+          prev = q;
+        });
+        tr += '<path d="' + d + '"></path>';
+      });
+    }
+    $('g-tracks').innerHTML = tr;
+    $('g-tracks').setAttribute('stroke', t.boat);
+    $('g-tracks').setAttribute('opacity', '0.75');
+
+    // Great Lakes ships
+    var shipsSVG = '', ships = [], marks = '';
+    var nCom = 0, nRec = 0, nPinned = 0, movingCom = 0;
+    if (lakesView) {
+      var all = lakes.ships || {};
+      Object.keys(all).forEach(function (m) {
+        var s = all[m]; if (s.lat == null) return;
+        var p = project(s.lat, s.lon); if (!onScreen(p, 0)) return;
+        var kind = shipKind(s); if (kind === 'rec') nRec++; else { nCom++; if (s.sog >= 1) movingCom++; }
+        var pinned = !!S.pins[m]; if (pinned) nPinned++;
+        ships.push({ m: m, s: s, p: p, kind: kind, pinned: pinned });
+      });
+      ships.forEach(function (x) {
+        var on = selected && selected.kind === 'ship' && selected.id === x.m;
+        if (x.pinned || on) return;
+        var fill = x.kind === 'rec' && S.byType ? t.rec : t.ink, op = x.kind === 'rec' && S.byType ? 0.9 : 0.55;
+        shipsSVG += '<circle cx="' + x.p[0].toFixed(1) + '" cy="' + x.p[1].toFixed(1) + '" r="2.6" fill="' + fill + '" opacity="' + op + '"></circle>';
+        marks += '<button class="hit" type="button" data-kind="ship" data-id="' + x.m + '" aria-label="' + esc(titleCase(x.s.name) || 'Ship') + '" style="left:' + (x.p[0] - 14).toFixed(1) + 'px;top:' + (x.p[1] - 14).toFixed(1) + 'px;width:28px;height:28px"></button>';
+      });
+    }
+    $('g-ships').innerHTML = shipsSVG;
+
+    // labelled marks: followed boats, plus pinned/selected lake ships
+    var labelled = shown.map(function (v) { return { v: v, kind: 'boat' }; });
+    if (lakesView) {
+      ships.forEach(function (x) {
+        var on = selected && selected.kind === 'ship' && selected.id === x.m;
+        if (!x.pinned && !on) return;
+        var h = hoursSince(x.s.t), moving = x.s.sog >= 1 && h < FRESH_HOURS;
+        labelled.push({ kind: 'ship', pinned: x.pinned, v: { id: x.m, p: x.p, name: titleCase(x.s.name) || 'MMSI ' + x.m, ch: typeName(x.s.type, x.s.cls), kn: x.s.sog != null ? x.s.sog.toFixed(1) + ' kn' : '', moving: moving, stale: false, status: moving ? 'Underway' : 'Stopped' } });
+      });
+    }
+    var withLabels = labelled.filter(function (o) { return S.names && (o.kind === 'boat' || o.pinned); });
+    placeLabels(withLabels.map(function (o) { return o.v; }));
+    labelled.forEach(function (o) {
+      marks += boatMarkHTML(o.v, { kind: o.kind, label: S.names && (o.kind === 'boat' || o.pinned) });
+    });
+    $('marks').innerHTML = marks;
+
+    // text
+    var region = REGIONS.filter(function (r) { return r.id === S.region; })[0];
+    $('title').textContent = R.name;
+    $('title').className = 'serif' + (lakesView ? ' small' : '');
+    var updated = lakesView ? lakes.updated : positions.updated;
+    var upd = updated ? 'updated ' + ago(updated) : 'waiting for first update';
+    if (lakesView) {
+      $('count').textContent = nCom + ' commercial · ' + nRec + ' recreational · ' + nPinned + ' pinned · ' + upd;
+    } else {
+      var underway = shown.filter(function (v) { return v.moving; }).length;
+      $('count').textContent = shown.length + (shown.length === 1 ? ' boat' : ' boats') + ' · ' + underway + ' underway · ' + upd;
+    }
+    var lay = lakesView && (locksClosed() || (lakes.updated && movingCom < 4));
+    $('layup').style.display = lay ? 'block' : 'none';
+    $('layup').textContent = locksClosed() ? 'Winter layup. Most of the fleet is tied up until the Soo Locks reopen on March 25.' : 'Quiet on the lakes. Winter layup is setting in.';
+
+    renderTopline();
+    renderStale(updated);
+    renderCorner(nRec);
+    renderCard();
+  }
+
+  function locksClosed(d) {
+    d = d || new Date(); var m = d.getMonth() + 1, day = d.getDate();
+    return (m === 1 && day >= 15) || m === 2 || (m === 3 && day < 25);
+  }
+  function renderTopline() {
+    var d = new Date();
+    var s = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    if (S.region === 'greatlakes') s += locksClosed(d) ? ' · Soo Locks closed until Mar 25' : ' · Soo Locks close Jan 15';
+    $('topline').textContent = s;
+  }
+  function renderStale(updated) {
+    var el = $('stale');
+    if (loadError) { el.style.display = 'block'; el.textContent = 'Can’t reach the data right now. Showing what was loaded last.'; return; }
+    if (!updated) { el.style.display = 'block'; el.textContent = 'Waiting for the first data update.'; return; }
+    var h = hoursSince(updated);
+    if (h > STALE_HOURS) { el.style.display = 'block'; el.textContent = 'Data is stale · last update ' + ago(updated) + '. The updater may be paused.'; }
+    else el.style.display = 'none';
+  }
+  function renderCorner(nRec) {
+    var c = $('corner'); var t = THEMES[S.theme] || THEMES.Night;
+    var html = '';
+    if (selected) { c.innerHTML = ''; return; }
+    if (S.region === 'greatlakes') {
+      html += '<div class="key caps">' +
+        '<div><span class="sw" style="background:' + t.ink + ';opacity:.8"></span><span style="opacity:.75">Commercial</span></div>' +
+        (S.byType ? '<div><span class="sw" style="background:' + t.rec + '"></span><span style="opacity:.75">Recreational</span></div>' : '') +
+        '<div><span class="sw" style="background:' + t.boat + '"></span><span style="opacity:.75">Pinned</span></div></div>';
+    }
+    // scale bar at the map's middle latitude
+    var phi = 2 * Math.atan(Math.exp((R.ty - 400) / R.k)) - Math.PI / 2;
+    var pxPerNm = 1852 * R.k / (6371000 * Math.cos(phi));
+    var nice = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000], nm = 1;
+    nice.forEach(function (n) { if (n * pxPerNm <= 170) nm = n; });
+    html += '<div class="scale"><div class="bar" style="width:' + Math.round(nm * pxPerNm) + 'px"></div><div class="txt caps">' + nm.toLocaleString() + ' nautical miles</div></div>';
+    c.innerHTML = html;
+  }
+
+  function renderCard() {
+    var card = $('card');
+    if (!selected) { card.style.display = 'none'; return; }
+    var pin = $('pin');
+    if (selected.kind === 'boat') {
+      var b = allBoats().filter(function (x) { return x.id === selected.id; })[0];
+      if (!b) { selected = null; card.style.display = 'none'; return; }
+      var v = boatView(b);
+      fillCard(v.ch, v.name, v.note, v.status, v.sog != null ? v.sog.toFixed(1) + ' kn' : '—', v.hdg != null ? String(v.hdg).padStart(3, '0') + '°' : '—', v.foot);
+      pin.style.display = 'none';
+    } else {
+      var s = (lakes.ships || {})[selected.id];
+      if (!s) { selected = null; card.style.display = 'none'; return; }
+      var h = hoursSince(s.t), moving = s.sog >= 1 && h < FRESH_HOURS;
+      var status = NAV[s.nav] && !(s.nav === 0 && !moving) ? NAV[s.nav] : (moving ? 'Underway' : 'Stopped');
+      var pinned = !!S.pins[selected.id];
+      fillCard(typeName(s.type, s.cls) + ' · Class ' + (s.cls || 'A'), titleCase(s.name) || 'Unnamed vessel', 'MMSI ' + selected.id,
+        status, s.sog != null ? s.sog.toFixed(1) + ' kn' : '—', (s.hdg != null ? s.hdg : s.cog) != null ? String(s.hdg != null ? s.hdg : s.cog).padStart(3, '0') + '°' : '—',
+        'Last position ' + ago(s.t) + ' · via AIS<br>' + (pinned ? 'Name kept on map' : 'Tap the pin to keep its name on the map'));
+      pin.style.display = 'flex';
+      pin.className = pinned ? 'on' : '';
+      pin.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+    }
+    card.style.display = 'block';
+    card.style.top = S.region === 'greatlakes' ? '92px' : 'auto';
+    card.style.bottom = S.region === 'greatlakes' ? 'auto' : '40px';
+  }
+  function fillCard(ch, name, note, status, sog, hdg, foot) {
+    var c = $('card');
+    c.querySelector('.c-ch').textContent = ch;
+    c.querySelector('.c-name').textContent = name;
+    c.querySelector('.c-note').textContent = note || '';
+    c.querySelector('.c-note').style.display = note ? 'block' : 'none';
+    c.querySelector('.c-status').textContent = status;
+    c.querySelector('.c-speed').textContent = sog;
+    c.querySelector('.c-hdg').textContent = hdg;
+    c.querySelector('.c-foot').innerHTML = foot || '';
+  }
+
+  /* ---------- overnight dimming ---------- */
+  function updateDim() {
+    var h = new Date().getHours();
+    var night = S.dim && (h >= 23 || h < 7);
+    $('dim').style.opacity = night ? (S.theme === 'Night' ? 0.6 : 0.7) : 0;
+  }
+
+  /* ---------- settings screen ---------- */
+  function sw(on, label, attrs) {
+    return '<button type="button" class="switch" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + esc(label) + '" ' + attrs + '><span></span></button>';
+  }
+  function renderSettings() {
+    $('regions').innerHTML = REGIONS.map(function (r) {
+      return '<button type="button" class="pill' + (S.region === r.id ? ' on' : '') + '" aria-pressed="' + (S.region === r.id) + '" data-region="' + r.id + '">' + r.label + '</button>';
+    }).join('');
+    $('themes').innerHTML = Object.keys(THEMES).map(function (n) {
+      return '<button type="button" class="pill small' + (S.theme === n ? ' on' : '') + '" aria-pressed="' + (S.theme === n) + '" data-theme="' + n + '">' + n + '</button>';
+    }).join('');
+    var rows = [['names', 'Show boat names'], ['tracks', 'Show recent tracks'], ['dim', 'Dim overnight, 11 PM – 7 AM'], ['byType', 'Great Lakes: color ships by type']];
+    $('switches').innerHTML = rows.map(function (r) {
+      return '<div class="srow"><span>' + r[1] + '</span>' + sw(S[r[0]], r[1], 'data-toggle="' + r[0] + '"') + '</div>';
+    }).join('');
+    var list = allBoats();
+    $('followcount').textContent = list.filter(function (b) { return !S.off[b.id]; }).length + ' followed';
+    $('boatlist').innerHTML = list.map(function (b) {
+      var on = !S.off[b.id], v = boatView(b);
+      return '<div class="brow"><span class="bdot" style="background:' + (on ? 'var(--boat)' : 'transparent') + ';opacity:' + (on ? 1 : 0.4) + '"></span>' +
+        '<div style="flex:1;min-width:0;display:flex;align-items:baseline;gap:14px;overflow:hidden"><span class="bname serif">' + esc(b.name) + '</span><span class="bch">' + esc(b.channel || (b.local ? 'Added here' : '')) + '</span></div>' +
+        '<span class="bsrc">' + esc(v.listSrc || '') + '</span>' +
+        (b.local ? '<button type="button" class="x" aria-label="Remove ' + esc(b.name) + '" data-remove="' + esc(b.id) + '">×</button>' : '') +
+        sw(on, 'Follow ' + b.name, 'data-follow="' + esc(b.id) + '"') + '</div>';
+    }).join('');
+    $('datainfo').textContent = positions.updated ? 'Boat data updated ' + ago(positions.updated) + '. The updater runs about every 30 minutes.' : 'No data yet. The first update arrives after the updater runs on GitHub.';
+  }
+  function openSettings() { renderSettings(); $('settings').classList.add('open'); }
+  function closeSettings() { $('settings').classList.remove('open'); }
+
+  /* ---------- events ---------- */
+  $('gear').addEventListener('click', openSettings);
+  $('done').addEventListener('click', function () { closeSettings(); loadRegion(); });
+  $('settings').addEventListener('click', function (e) {
+    var t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.region) { S.region = t.dataset.region; selected = null; }
+    else if (t.dataset.theme) { S.theme = t.dataset.theme; applyTheme(); }
+    else if (t.dataset.toggle) { S[t.dataset.toggle] = !S[t.dataset.toggle]; }
+    else if (t.dataset.follow) { var id = t.dataset.follow; if (S.off[id]) delete S.off[id]; else S.off[id] = true; }
+    else if (t.dataset.remove) { S.extra = S.extra.filter(function (b) { return b.id !== t.dataset.remove; }); }
+    else return;
+    saveSettings(); renderSettings(); updateDim();
+  });
+  $('addform').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = $('add-name').value.trim(), mmsi = $('add-mmsi').value.replace(/\D/g, '');
+    if (!name) { $('add-name').focus(); return; }
+    if (mmsi && mmsi.length !== 9) { $('add-mmsi').focus(); return; }
+    S.extra.push({ id: 'local-' + Date.now(), name: name, channel: '', mmsi: mmsi || null });
+    $('add-name').value = ''; $('add-mmsi').value = '';
+    saveSettings(); renderSettings();
+  });
+  $('marks').addEventListener('click', function (e) {
+    var t = e.target.closest('.hit'); if (!t) return;
+    var same = selected && selected.kind === t.dataset.kind && selected.id === t.dataset.id;
+    selected = same ? null : { kind: t.dataset.kind, id: t.dataset.id };
+    render();
+  });
+  $('map').addEventListener('click', function () { if (selected) { selected = null; render(); } });
+  $('card').addEventListener('click', function (e) { e.stopPropagation(); });
+  $('pin').addEventListener('click', function () {
+    if (!selected || selected.kind !== 'ship') return;
+    if (S.pins[selected.id]) delete S.pins[selected.id]; else S.pins[selected.id] = true;
+    saveSettings(); render();
+  });
+  window.addEventListener('resize', fit);
+
+  /* ---------- loading ---------- */
+  function loadRegion() {
+    var id = S.region;
+    applyTheme();
+    if (maps[id]) { R = maps[id]; drawMap(); render(); return; }
+    fetchJSON(DATA_BASE + 'maps/' + id + '.json').then(function (m) { maps[id] = m; if (S.region === id) { R = m; drawMap(); render(); } })
+      .catch(function () { loadError = true; });
+  }
+  function loadData() {
+    return Promise.all([
+      fetchJSON(DATA_BASE + 'boats.json').then(function (c) { config = c; }),
+      fetchJSON(DATA_BASE + 'data/positions.json').then(function (p) { positions = p; if (!positions.boats) positions.boats = {}; }),
+      fetchJSON(DATA_BASE + 'data/lakes.json').then(function (l) { lakes = l; if (!lakes.ships) lakes.ships = {}; })
+    ]).then(function () { loadError = false; }, function () { loadError = true; })
+      .then(function () { render(); if ($('settings').classList.contains('open')) renderSettings(); });
+  }
+
+  fit(); applyTheme(); updateDim();
+  loadRegion(); loadData();
+  setInterval(loadData, REFRESH_MS);
+  setInterval(function () { renderTopline(); updateDim(); }, 30000);
+  // Reload the whole page once a day so updates to the site itself show up.
+  setTimeout(function () { location.reload(); }, 24 * 3600 * 1000);
+})();
+</script>
+</body>
+</html>
