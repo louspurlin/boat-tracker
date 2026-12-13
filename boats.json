@@ -1,0 +1,80 @@
+{
+  "_help": "The boats to follow. To add a boat: copy one block, change the name, channel and mmsi (the 9-digit AIS number), and save. The collector picks it up on its next run. Leave mmsi as null for a boat that doesn't broadcast AIS, and fill in lastSeen instead.",
+  "boats": [
+    {
+      "id": "delos",
+      "name": "Delos",
+      "channel": "Sailing SV Delos",
+      "boat": "Amel Super Maramu 53",
+      "mmsi": "367414630"
+    },
+    {
+      "id": "doodles",
+      "name": "Doodles",
+      "channel": "Sailing Doodles",
+      "boat": "Between boats — new Island Spirit 525e in build",
+      "mmsi": null,
+      "formerMmsi": "338398653",
+      "lastSeen": { "date": "2025-11", "place": "Boat raffled; new catamaran on order", "lat": null, "lon": null, "source": "channel podcast" }
+    },
+    {
+      "id": "zatara",
+      "name": "Zatara",
+      "channel": "Sailing Zatara",
+      "boat": "Privilege 585 catamaran",
+      "mmsi": "368135120"
+    },
+    {
+      "id": "nahoa",
+      "name": "Nahoa",
+      "channel": "Sailing Nahoa",
+      "boat": "Lagoon 410 catamaran",
+      "mmsi": "211600910"
+    },
+    {
+      "id": "uma",
+      "name": "Uma",
+      "channel": "Sailing Uma",
+      "boat": "1972 sloop, 36 ft",
+      "mmsi": "316039039"
+    },
+    {
+      "id": "parlay",
+      "name": "Parlay",
+      "channel": "Sailing Parlay Revival",
+      "boat": "Catamaran, 46 ft",
+      "mmsi": "512008566"
+    },
+    {
+      "id": "lumi",
+      "name": "Lumi",
+      "channel": "Alluring Arctic Sailing",
+      "boat": "Aluminium expedition sloop",
+      "mmsi": "230174360"
+    },
+    {
+      "id": "tessie",
+      "name": "Tessie",
+      "channel": "Erik Aanderaa",
+      "boat": "Contessa 35",
+      "mmsi": null,
+      "lastSeen": { "date": "2026-07", "place": "Kinnvika, Svalbard", "lat": 80.05, "lon": 18.2, "source": "podcast interview" }
+    },
+    {
+      "id": "tula",
+      "name": "Tula's",
+      "channel": "Tula's Endless Summer",
+      "boat": "Seawind catamaran",
+      "mmsi": null,
+      "lastSeen": { "date": null, "place": "No public position", "lat": null, "lon": null, "source": "add the MMSI when known" }
+    },
+    {
+      "id": "samholmes",
+      "name": "Sam Holmes",
+      "channel": "Sam Holmes Sailing",
+      "boat": "Catamaran (sold his Cape Dory 28)",
+      "mmsi": null,
+      "lastSeen": { "date": null, "place": "No public position", "lat": null, "lon": null, "source": "add the MMSI when known" }
+    }
+  ]
+}
