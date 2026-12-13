@@ -1,52 +1,33 @@
-name: Collect boat positions
+name: Build maps
 
+# Draws the coastline files in maps/ from tools/makemaps.mjs.
+# Run it once from the Actions tab (Run workflow). It does not run on a schedule:
+# the page itself fetches boat positions from Open Waters AIS.
 on:
-  schedule:
-    - cron: "7,37 * * * *"   # about every 30 minutes (GitHub may run it a little late)
-  workflow_dispatch:          # adds a "Run workflow" button for testing
+  workflow_dispatch:
 
 permissions:
   contents: write
 
-concurrency:
-  group: collect
-  cancel-in-progress: false
-
 jobs:
-  collect:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Build the map outlines (first run only)
-        if: hashFiles('maps/world.json') == ''
+      - name: Draw the map outlines
         run: |
           mkdir -p /tmp/mapbuild && cp tools/makemaps.mjs /tmp/mapbuild/
           cd /tmp/mapbuild && npm init -y >/dev/null && npm i world-atlas@2 d3-geo@3 topojson-client@3
           curl -sSL -o /tmp/lakes.geojson https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_lakes.geojson
           node makemaps.mjs "$GITHUB_WORKSPACE/maps"
 
-      - name: Install
-        run: pip install "websockets>=12,<16"
-
-      - name: Listen to aisstream.io
-        env:
-          AISSTREAM_API_KEY: ${{ secrets.AISSTREAM_API_KEY }}
-          LISTEN_SECONDS: "360"
-        run: python collector/collect.py
-
-      - name: Save the new data
-        if: always()
+      - name: Save them
         run: |
           git config user.name "boat-tracker-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/ maps/
+          git add maps/
           git diff --cached --quiet && echo "No changes" && exit 0
-          git commit -m "Update positions $(date -u +%Y-%m-%dT%H:%MZ)"
-          git pull --rebase --quiet
+          git commit -m "Build map outlines"
           git push
