@@ -28,11 +28,12 @@
   .mark { position: absolute; width: 0; height: 0; }
   .hit { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; cursor: pointer; color: var(--boat); }
   .hit:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; border-radius: 50%; }
-  .ping { position: absolute; left: 10px; top: 10px; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--boat); box-sizing: border-box; animation: ping 2.8s ease-out infinite; }
-  @keyframes ping { 0% { transform: scale(.6); opacity: .55 } 100% { transform: scale(2.6); opacity: 0 } }
+  .halo { position: absolute; left: -10px; top: -10px; width: 52px; height: 52px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, var(--boat50) 0%, var(--boat18) 38%, rgba(0,0,0,0) 70%); }
+  .ping { position: absolute; left: 9px; top: 9px; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--boat); box-sizing: border-box; animation: ping 2.6s ease-out infinite; }
+  @keyframes ping { 0% { transform: scale(.6); opacity: .9 } 100% { transform: scale(3.2); opacity: 0 } }
   .dot { position: absolute; border-radius: 50%; box-sizing: border-box; }
   .anchor { position: absolute; left: 7px; top: 7px; }
-  .label { position: absolute; top: -12px; white-space: nowrap; pointer-events: none; }
+  .label { position: absolute; top: -12px; white-space: nowrap; pointer-events: none; text-shadow: 0 0 6px var(--sea), 0 0 3px var(--sea); }
   .label .row { display: flex; align-items: baseline; gap: 8px; }
   .label.left { right: 18px; text-align: right; }
   .label.left .row { flex-direction: row-reverse; }
@@ -115,8 +116,11 @@
       <g id="g-grat" fill="none" stroke-width="1"></g>
       <g id="g-land" stroke-width="1" stroke-linejoin="round"></g>
     </g>
+    <defs><filter id="f-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3"></feGaussianBlur></filter></defs>
+    <g id="g-radar" opacity="0.72"></g>
     <g id="g-labels"></g>
-    <g id="g-tracks" fill="none" stroke-width="1.4" stroke-dasharray="1 5" stroke-linecap="round"></g>
+    <g id="g-trackglow" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" filter="url(#f-glow)"></g>
+    <g id="g-tracks" fill="none" stroke-width="2.6" stroke-dasharray="0.1 6" stroke-linecap="round"></g>
     <g id="g-ships"></g>
   </svg>
   <div id="marks"></div>
@@ -240,7 +244,7 @@
 
   /* ---------- settings (kept on this device) ---------- */
   var KEY = 'boatTracker.v1';
-  var defaults = { region: 'world', theme: 'Night', names: true, tracks: true, dim: true, byType: true, off: {}, extra: [], pins: {} };
+  var defaults = { region: 'world', theme: 'Night', names: true, tracks: true, dim: true, byType: true, radar: false, off: {}, extra: [], pins: {} };
   var S = (function () {
     try { var s = JSON.parse(localStorage.getItem(KEY) || '{}'); return Object.assign({}, defaults, s); }
     catch (e) { return Object.assign({}, defaults); }
@@ -250,6 +254,7 @@
   /* ---------- state ---------- */
   var config = { boats: [] }, positions = { boats: {} }, lakes = { ships: {} };
   var maps = {}, R = null, selected = null, loadError = false;
+  var radar = null, radarTiles = {};   // latest RainViewer radar frame and its tile images
   var VZ = { z: 1, x: 0, y: 0 };   // zoom and pan of the map (screen = raw * z + offset)
   var $ = function (id) { return document.getElementById(id); };
 
@@ -340,7 +345,7 @@
     var t = THEMES[S.theme] || THEMES.Night, st = document.documentElement.style;
     Object.keys(t).forEach(function (k) { st.setProperty('--' + k, t[k]); });
     var n = parseInt(t.boat.slice(1), 16), rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(',');
-    [14, 18, 40, 50].forEach(function (a) { st.setProperty('--boat' + a, 'rgba(' + rgb + ',' + a / 100 + ')'); });
+    [14, 18, 40, 50, 70].forEach(function (a) { st.setProperty('--boat' + a, 'rgba(' + rgb + ',' + a / 100 + ')'); });
     st.setProperty('--bg', S.region === 'greatlakes' ? t.land : t.sea);
   }
   function fit() {
@@ -410,6 +415,46 @@
     $('g-labels').innerHTML = lab;
   }
 
+  /* Weather radar: RainViewer tiles (Web Mercator, same projection as the map). */
+  var XLINK = 'http://www.w3.org/1999/xlink', SVGNS = 'http://www.w3.org/2000/svg';
+  function drawRadar() {
+    var g = $('g-radar');
+    if (!S.radar || !radar || !R) { if (g.firstChild) g.innerHTML = ''; radarTiles = {}; return; }
+    var W = R.k * 2 * Math.PI * VZ.z;                       // width of the whole world on screen
+    var z = Math.max(0, Math.min(7, Math.round(Math.log(W / 512) / Math.LN2)));   // free radar goes to zoom 7
+    var n = 1 << z, T = W / n;
+    var x0 = VZ.x + VZ.z * (R.tx + R.k * (-180 + R.rot) * Math.PI / 180);
+    var y0 = VZ.y + VZ.z * (R.ty - R.k * Math.PI);
+    var iMin = Math.floor(-x0 / T), iMax = Math.floor((1280 - x0) / T);
+    var jMin = Math.max(0, Math.floor(-y0 / T)), jMax = Math.min(n - 1, Math.floor((800 - y0) / T));
+    var want = {};
+    if ((iMax - iMin + 1) * (jMax - jMin + 1) <= 48) {
+      for (var i = iMin; i <= iMax; i++) for (var j = jMin; j <= jMax; j++) {
+        var xi = ((i % n) + n) % n;
+        want[radar.path + '/' + z + '/' + i + '/' + j] = { url: radar.host + radar.path + '/512/' + z + '/' + xi + '/' + j + '/2/1_1.png', x: x0 + i * T, y: y0 + j * T };
+      }
+    }
+    Object.keys(radarTiles).forEach(function (k) { if (!want[k]) { g.removeChild(radarTiles[k]); delete radarTiles[k]; } });
+    Object.keys(want).forEach(function (k) {
+      var w = want[k], el = radarTiles[k];
+      if (!el) {
+        el = document.createElementNS(SVGNS, 'image');
+        el.setAttribute('preserveAspectRatio', 'none');
+        el.setAttributeNS(XLINK, 'xlink:href', w.url); el.setAttribute('href', w.url);
+        g.appendChild(el); radarTiles[k] = el;
+      }
+      el.setAttribute('x', w.x.toFixed(1)); el.setAttribute('y', w.y.toFixed(1));
+      el.setAttribute('width', (T + 0.6).toFixed(1)); el.setAttribute('height', (T + 0.6).toFixed(1));
+    });
+  }
+  function loadRadar() {
+    if (!S.radar) return Promise.resolve();
+    return fetch('https://api.rainviewer.com/public/weather-maps.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      var past = j && j.radar && j.radar.past;
+      if (past && past.length) { var f = past[past.length - 1]; radar = { host: j.host, path: f.path, time: f.time }; }
+    }).catch(function () {});
+  }
+
   function placeLabels(items) {
     // Greedy: try right, then left, then nudge up/down so names don't overlap.
     // Keep clear of the date line, settings button, title and scale bar.
@@ -439,11 +484,12 @@
     var size = on ? 11 : 8, off = 16 - size / 2;
     var inner = '';
     if (v.moving) {
-      inner += '<span class="ping"></span><span class="dot" style="left:' + off + 'px;top:' + off + 'px;width:' + size + 'px;height:' + size + 'px;background:var(--boat);box-shadow:0 0 ' + (on ? 18 : 10) + 'px var(--boat40)"></span>';
+      size += 2; off = 16 - size / 2;
+      inner += '<span class="halo"></span><span class="ping"></span><span class="dot" style="left:' + off + 'px;top:' + off + 'px;width:' + size + 'px;height:' + size + 'px;background:var(--boat);box-shadow:0 0 4px var(--boat),0 0 ' + (on ? 22 : 14) + 'px var(--boat70),0 0 ' + (on ? 40 : 28) + 'px var(--boat40)"></span>';
     } else if (v.stale && v.noAis) {
-      inner += '<span class="dot" style="left:' + off + 'px;top:' + off + 'px;width:' + size + 'px;height:' + size + 'px;border:1.5px dashed var(--boat);opacity:.85"></span>';
+      inner += '<span class="halo" style="opacity:.6"></span><span class="dot" style="left:' + off + 'px;top:' + off + 'px;width:' + size + 'px;height:' + size + 'px;border:2px dashed var(--boat);box-shadow:0 0 10px var(--boat40)"></span>';
     } else {
-      inner += '<svg class="anchor" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="left:7px;top:7px;opacity:' + (v.stale ? 0.7 : 1) + ';filter:drop-shadow(0 0 6px var(--boat50))"><circle cx="12" cy="5" r="2.2"></circle><path d="M12 7.2V21M8 11h8M4.5 13.5a7.5 7.5 0 0 0 15 0"></path><path d="M4.5 13.5l-1.5 1.5M4.5 13.5l2 .8M19.5 13.5l1.5 1.5M19.5 13.5l-2 .8"></path></svg>';
+      inner += '<span class="halo" style="opacity:' + (v.stale ? 0.65 : 0.9) + '"></span><svg class="anchor" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="left:6px;top:6px;opacity:' + (v.stale ? 0.85 : 1) + ';filter:drop-shadow(0 0 2px var(--boat)) drop-shadow(0 0 8px var(--boat70))"><circle cx="12" cy="5" r="2.2"></circle><path d="M12 7.2V21M8 11h8M4.5 13.5a7.5 7.5 0 0 0 15 0"></path><path d="M4.5 13.5l-1.5 1.5M4.5 13.5l2 .8M19.5 13.5l1.5 1.5M19.5 13.5l-2 .8"></path></svg>';
     }
     var html = '<div class="mark" style="left:' + v.p[0].toFixed(1) + 'px;top:' + v.p[1].toFixed(1) + 'px">' +
       '<button class="hit" type="button" data-kind="' + opts.kind + '" data-id="' + esc(v.id) + '" aria-label="' + esc(v.name + ', ' + v.status) + '">' + inner + '</button>';
@@ -462,6 +508,8 @@
     var views = allBoats().filter(function (b) { return !S.off[b.id]; }).map(boatView);
     var shown = views.filter(function (v) { if (v.offmap) return false; v.p = project(v.lat, v.lon); return onScreen(v.p, 0); });
     drawLabels();
+    drawRadar();
+    $('credit').textContent = 'AIS data: Open Waters AIS · openwaters.io' + (S.radar && radar ? ' · Radar: RainViewer.com, ' + new Date(radar.time * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '');
     $('zoomctl').style.display = selected ? 'none' : 'flex';
 
     // tracks
@@ -480,7 +528,10 @@
     }
     $('g-tracks').innerHTML = tr;
     $('g-tracks').setAttribute('stroke', t.boat);
-    $('g-tracks').setAttribute('opacity', '0.75');
+    $('g-tracks').setAttribute('opacity', '1');
+    $('g-trackglow').innerHTML = tr;
+    $('g-trackglow').setAttribute('stroke', t.boat);
+    $('g-trackglow').setAttribute('opacity', '0.35');
 
     // Great Lakes ships
     var shipsSVG = '', ships = [], marks = '';
@@ -636,7 +687,7 @@
     $('themes').innerHTML = Object.keys(THEMES).map(function (n) {
       return '<button type="button" class="pill small' + (S.theme === n ? ' on' : '') + '" aria-pressed="' + (S.theme === n) + '" data-theme="' + n + '">' + n + '</button>';
     }).join('');
-    var rows = [['names', 'Show boat names'], ['tracks', 'Show recent tracks'], ['dim', 'Dim overnight, 11 PM – 7 AM'], ['byType', 'Great Lakes: color ships by type']];
+    var rows = [['names', 'Show boat names'], ['tracks', 'Show recent tracks'], ['radar', 'Weather radar (rain and snow, mostly over land)'], ['dim', 'Dim overnight, 11 PM – 7 AM'], ['byType', 'Great Lakes: color ships by type']];
     $('switches').innerHTML = rows.map(function (r) {
       return '<div class="srow"><span>' + r[1] + '</span>' + sw(S[r[0]], r[1], 'data-toggle="' + r[0] + '"') + '</div>';
     }).join('');
@@ -830,7 +881,7 @@
   }
   function loadData() {
     return fetchJSON(DATA_BASE + 'boats.json').then(function (c) { config = c; }, function () {})
-      .then(function () { return Promise.all([loadBoats(), loadLakes()]); })
+      .then(function () { return Promise.all([loadBoats(), loadLakes(), loadRadar()]); })
       .then(function () { loadError = false; positions.updated = new Date().toISOString(); }, function () { loadError = true; })
       .then(function () { render(); if ($('settings').classList.contains('open')) renderSettings(); });
   }
