@@ -13,7 +13,12 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg, var(--sea)); }
   body { font-family: Inter, system-ui, sans-serif; color: var(--ink); -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
   #stage { position: absolute; left: 50%; top: 50%; width: 1280px; height: 800px; overflow: hidden; transform-origin: 0 0; background: var(--bg, var(--sea)); }
-  svg#map { position: absolute; inset: 0; display: block; }
+  svg#map { position: absolute; inset: 0; display: block; touch-action: none; }
+  .hit { touch-action: none; }
+  #zoomctl { position: absolute; right: 40px; top: 92px; display: flex; flex-direction: column; gap: 8px; }
+  #zoomctl button { width: 48px; height: 48px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--grid); border-radius: 50%; background: transparent; opacity: .55; cursor: pointer; font-size: 24px; font-weight: 400; line-height: 1; }
+  #zoomctl button:disabled { opacity: .18; cursor: default; }
+  #zoomctl #zreset { display: none; }
   .serif { font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-weight: 400; }
   .caps { text-transform: uppercase; letter-spacing: .16em; }
   .muted { opacity: .7; }
@@ -106,8 +111,10 @@
 <body>
 <div id="stage">
   <svg id="map" width="1280" height="800" viewBox="0 0 1280 800" aria-hidden="true">
-    <g id="g-grat" fill="none" stroke-width="1"></g>
-    <g id="g-land" stroke-width="1" stroke-linejoin="round"></g>
+    <g id="g-view">
+      <g id="g-grat" fill="none" stroke-width="1"></g>
+      <g id="g-land" stroke-width="1" stroke-linejoin="round"></g>
+    </g>
     <g id="g-labels"></g>
     <g id="g-tracks" fill="none" stroke-width="1.4" stroke-dasharray="1 5" stroke-linecap="round"></g>
     <g id="g-ships"></g>
@@ -119,6 +126,14 @@
   <button id="gear" type="button" aria-label="Settings: choose waters and boats">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 7h4M16 7h4M4 17h10M18 17h2"></path><circle cx="12" cy="7" r="2"></circle><circle cx="16" cy="17" r="2"></circle></svg>
   </button>
+
+  <div id="zoomctl">
+    <button id="zin" type="button" aria-label="Zoom in">+</button>
+    <button id="zout" type="button" aria-label="Zoom out">&minus;</button>
+    <button id="zreset" type="button" aria-label="Show the whole map">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg>
+    </button>
+  </div>
 
   <div id="titleblock">
     <div id="title" class="serif"></div>
@@ -211,6 +226,7 @@
   var LAKE_BOXES = ['41,-92.6,49.6,-84', '41,-84,49.6,-75.4'];   // two areas, each under the free 100 sq° limit
   var LAKE_KEEP_HOURS = 24;
   var TRACK_DAYS = 7;
+  var MAX_ZOOM = 8;
   var FRESH_HOURS = 6;          // a fix older than this is shown as "last seen"
   var LAKE_LABELS = [
     ['Lake Superior', 47.75, -87.6, 0], ['Lake Michigan', 43.9, -87.15, -78], ['Lake Huron', 44.35, -82.55, 0],
@@ -234,6 +250,7 @@
   /* ---------- state ---------- */
   var config = { boats: [] }, positions = { boats: {} }, lakes = { ships: {} };
   var maps = {}, R = null, selected = null, loadError = false;
+  var VZ = { z: 1, x: 0, y: 0 };   // zoom and pan of the map (screen = raw * z + offset)
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- helpers ---------- */
@@ -256,6 +273,10 @@
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   }
   function project(lat, lon) {
+    var p = projRaw(lat, lon);
+    return [p[0] * VZ.z + VZ.x, p[1] * VZ.z + VZ.y];
+  }
+  function projRaw(lat, lon) {
     var l = lon + R.rot; l = ((l + 180) % 360 + 360) % 360 - 180;
     var phi = Math.max(-85, Math.min(85, lat)) * Math.PI / 180;
     return [R.tx + R.k * l * Math.PI / 180, R.ty - R.k * Math.log(Math.tan(Math.PI / 4 + phi / 2))];
@@ -366,10 +387,15 @@
   function drawMap() {
     var t = THEMES[S.theme] || THEMES.Night;
     var lakesView = S.region === 'greatlakes';
-    $('g-grat').innerHTML = '<path d="' + R.grat + '" stroke="' + t.grid + '"></path>';
+    $('g-grat').innerHTML = '<path d="' + R.grat + '" stroke="' + t.grid + '" vector-effect="non-scaling-stroke"></path>';
     $('g-land').innerHTML = lakesView
-      ? '<path d="' + R.lakes + '" fill="' + t.sea + '" stroke="' + t.coast + '"></path>'
-      : '<path d="' + R.land + '" fill="' + t.land + '" stroke="' + t.coast + '"></path>';
+      ? '<path d="' + R.lakes + '" fill="' + t.sea + '" stroke="' + t.coast + '" vector-effect="non-scaling-stroke"></path>'
+      : '<path d="' + R.land + '" fill="' + t.land + '" stroke="' + t.coast + '" vector-effect="non-scaling-stroke"></path>';
+    applyView();
+  }
+  function drawLabels() {
+    var t = THEMES[S.theme] || THEMES.Night;
+    var lakesView = S.region === 'greatlakes';
     var lab = '';
     if (lakesView) {
       lab += '<g fill="' + t.ink + '" font-family="Cormorant Garamond, Georgia, serif" font-style="italic" font-size="17" letter-spacing="3" opacity="0.42">';
@@ -387,7 +413,7 @@
   function placeLabels(items) {
     // Greedy: try right, then left, then nudge up/down so names don't overlap.
     // Keep clear of the date line, settings button, title and scale bar.
-    var boxes = [[40, 28, 560, 80], [1170, 20, 1280, 90], [40, 650, 780, 800], [1030, 680, 1280, 800]];
+    var boxes = [[40, 28, 560, 80], [1170, 20, 1280, 260], [40, 650, 780, 800], [1030, 680, 1280, 800]];
     items.sort(function (a, b) { return a.p[1] - b.p[1]; });
     items.forEach(function (it) {
       var w = Math.max(it.name.length * 8.6 + (it.kn ? it.kn.length * 7 + 8 : 0), it.ch.length * 7.2) + 20, h = 38;
@@ -435,6 +461,8 @@
     var lakesView = S.region === 'greatlakes';
     var views = allBoats().filter(function (b) { return !S.off[b.id]; }).map(boatView);
     var shown = views.filter(function (v) { if (v.offmap) return false; v.p = project(v.lat, v.lon); return onScreen(v.p, 0); });
+    drawLabels();
+    $('zoomctl').style.display = selected ? 'none' : 'flex';
 
     // tracks
     var tr = '';
@@ -444,7 +472,7 @@
         var d = '', prev = null;
         v.track.forEach(function (pt) {
           var q = project(pt[0], pt[1]);
-          d += (prev && Math.abs(q[0] - prev[0]) < 400 ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1);
+          d += (prev && Math.abs(q[0] - prev[0]) < 400 * VZ.z ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1);
           prev = q;
         });
         tr += '<path d="' + d + '"></path>';
@@ -543,8 +571,8 @@
         '<div><span class="sw" style="background:' + t.boat + '"></span><span style="opacity:.75">Pinned</span></div></div>';
     }
     // scale bar at the map's middle latitude
-    var phi = 2 * Math.atan(Math.exp((R.ty - 400) / R.k)) - Math.PI / 2;
-    var pxPerNm = 1852 * R.k / (6371000 * Math.cos(phi));
+    var phi = 2 * Math.atan(Math.exp((R.ty - (400 - VZ.y) / VZ.z) / R.k)) - Math.PI / 2;
+    var pxPerNm = VZ.z * 1852 * R.k / (6371000 * Math.cos(phi));
     var nice = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000], nm = 1;
     nice.forEach(function (n) { if (n * pxPerNm <= 170) nm = n; });
     html += '<div class="scale"><div class="bar" style="width:' + Math.round(nm * pxPerNm) + 'px"></div><div class="txt caps">' + nm.toLocaleString() + ' nautical miles</div></div>';
@@ -627,6 +655,91 @@
   function openSettings() { renderSettings(); $('settings').classList.add('open'); }
   function closeSettings() { $('settings').classList.remove('open'); }
 
+  /* ---------- zoom & pan ---------- */
+  var rafPending = 0;
+  function queueRender() { if (!rafPending) rafPending = requestAnimationFrame(function () { rafPending = 0; render(); }); }
+  function applyView() {
+    $('g-view').setAttribute('transform', 'translate(' + VZ.x.toFixed(2) + ' ' + VZ.y.toFixed(2) + ') scale(' + VZ.z.toFixed(4) + ')');
+    $('zin').disabled = VZ.z >= MAX_ZOOM - 0.001;
+    $('zout').disabled = VZ.z <= 1.001;
+    $('zreset').style.display = VZ.z > 1.001 ? 'flex' : 'none';
+  }
+  function setView(z, x, y) {
+    z = Math.max(1, Math.min(MAX_ZOOM, z));
+    VZ.z = z;
+    VZ.x = Math.max(1280 - 1280 * z, Math.min(0, x));
+    VZ.y = Math.max(800 - 800 * z, Math.min(0, y));
+    applyView(); queueRender();
+  }
+  function zoomAt(f, px, py) {
+    var nz = Math.max(1, Math.min(MAX_ZOOM, VZ.z * f));
+    var wx = (px - VZ.x) / VZ.z, wy = (py - VZ.y) / VZ.z;
+    setView(nz, px - wx * nz, py - wy * nz);
+  }
+  function resetView() { setView(1, 0, 0); }
+  function toStage(e) {
+    var r = $('stage').getBoundingClientRect(), s = r.width / 1280;
+    return [(e.clientX - r.left) / s, (e.clientY - r.top) / s];
+  }
+  var ptrs = {}, gest = null, suppressClick = false;
+  function ptrList() { return Object.keys(ptrs).map(function (k) { return ptrs[k]; }); }
+  function startGesture() {
+    var l = ptrList();
+    if (l.length === 1) gest = { kind: 'pan', p0: l[0], x0: VZ.x, y0: VZ.y, moved: gest ? gest.moved : false };
+    else if (l.length >= 2) {
+      var a = l[0], b = l[1];
+      gest = { kind: 'pinch', d0: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m0: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], z0: VZ.z, x0: VZ.x, y0: VZ.y, moved: true };
+    } else gest = null;
+  }
+  $('stage').addEventListener('pointerdown', function (e) {
+    if (!e.target.closest('#map, #marks') || $('settings').classList.contains('open')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    ptrs[e.pointerId] = toStage(e);
+    startGesture();
+  });
+  window.addEventListener('pointermove', function (e) {
+    if (!ptrs[e.pointerId] || !gest) return;
+    ptrs[e.pointerId] = toStage(e);
+    var l = ptrList();
+    if (gest.kind === 'pan' && l.length === 1) {
+      var dx = l[0][0] - gest.p0[0], dy = l[0][1] - gest.p0[1];
+      if (!gest.moved && Math.hypot(dx, dy) < 8) return;
+      gest.moved = true;
+      setView(VZ.z, gest.x0 + dx, gest.y0 + dy);
+    } else if (gest.kind === 'pinch' && l.length >= 2) {
+      var a = l[0], b = l[1];
+      var nz = Math.max(1, Math.min(MAX_ZOOM, gest.z0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / gest.d0));
+      var m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      var wx = (gest.m0[0] - gest.x0) / gest.z0, wy = (gest.m0[1] - gest.y0) / gest.z0;
+      setView(nz, m[0] - wx * nz, m[1] - wy * nz);
+    }
+  });
+  function endPointer(e) {
+    if (!ptrs[e.pointerId]) return;
+    delete ptrs[e.pointerId];
+    var moved = gest && gest.moved;
+    if (ptrList().length) { startGesture(); if (gest) gest.moved = true; }
+    else { gest = null; if (moved) { suppressClick = true; setTimeout(function () { suppressClick = false; }, 300); } }
+  }
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
+  // A drag or pinch should not also count as a tap on a boat or on the map.
+  $('stage').addEventListener('click', function (e) {
+    if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); }
+  }, true);
+  $('stage').addEventListener('dblclick', function (e) {
+    if (!e.target.closest('#map')) return;
+    var p = toStage(e); zoomAt(2, p[0], p[1]);
+  });
+  $('stage').addEventListener('wheel', function (e) {
+    if (!e.target.closest('#map, #marks')) return;
+    e.preventDefault();
+    var p = toStage(e); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, p[0], p[1]);
+  }, { passive: false });
+  $('zin').addEventListener('click', function () { zoomAt(2, 640, 400); });
+  $('zout').addEventListener('click', function () { zoomAt(0.5, 640, 400); });
+  $('zreset').addEventListener('click', resetView);
+
   /* ---------- events ---------- */
   $('gear').addEventListener('click', openSettings);
   $('done').addEventListener('click', function () { closeSettings(); loadRegion(); loadData(); });
@@ -665,8 +778,10 @@
   window.addEventListener('resize', fit);
 
   /* ---------- loading ---------- */
+  var lastRegion = null;
   function loadRegion() {
     var id = S.region;
+    if (id !== lastRegion) { lastRegion = id; VZ = { z: 1, x: 0, y: 0 }; }
     applyTheme();
     if (maps[id]) { R = maps[id]; drawMap(); render(); return; }
     fetchJSON(DATA_BASE + 'maps/' + id + '.json').then(function (m) { maps[id] = m; if (S.region === id) { R = m; drawMap(); render(); } })
@@ -724,7 +839,21 @@
   loadRegion(); loadData();
   setInterval(loadData, REFRESH_MS);
   setInterval(function () { renderTopline(); updateDim(); }, 30000);
-  // Reload the whole page once a day so updates to the site itself show up.
+  // Every 5 minutes, check whether the page itself has been updated on GitHub,
+  // and reload if it has, so changes reach the tablet without anyone touching it.
+  var pageText = null;
+  function checkForUpdate() {
+    fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null; }).then(function (t) {
+      if (!t) return;
+      if (pageText === null) pageText = t;
+      else if (t !== pageText && !$('settings').classList.contains('open')) location.reload();
+    }).catch(function () {});
+  }
+  checkForUpdate();
+  setInterval(checkForUpdate, REFRESH_MS);
+  // Refresh right away when the screen wakes up after being off.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) loadData(); });
+  // Also reload once a day as a safety net.
   setTimeout(function () { location.reload(); }, 24 * 3600 * 1000);
 })();
 </script>
