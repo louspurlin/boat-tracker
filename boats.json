@@ -75,6 +75,15 @@
       "boat": "Catamaran (sold his Cape Dory 28)",
       "mmsi": null,
       "lastSeen": { "date": null, "place": "No public position", "lat": null, "lon": null, "source": "add the MMSI when known" }
-    }
+    },
+    { "id": "freedom", "name": "Freedom", "channel": "Sailing Into Freedom", "boat": "Sailboat, 40 ft", "mmsi": "239211700" },
+    { "id": "falcon", "name": "Millennial Falcon", "channel": "Millennial Falcon", "boat": "Sailboat, 42 ft", "mmsi": "503067620" },
+    { "id": "va", "name": "VA", "channel": "WEsail", "boat": "Catamaran, 43 ft", "mmsi": "352217000" },
+    { "id": "vagabonde", "name": "La Vagabonde", "channel": "Sailing La Vagabonde", "boat": "Sailboat, 48 ft", "mmsi": "227497060" },
+    { "id": "rubyrose", "name": "Ruby Rose II", "channel": "Sailing Ruby Rose", "boat": "Catamaran, 45 ft", "mmsi": "232050053" },
+    { "id": "wanderlust", "name": "Wanderlust", "channel": "Harbors Unknown", "boat": "Catamaran, 52 ft", "mmsi": "368161850" },
+    { "id": "byefelicia", "name": "Bye Felicia", "channel": "Bye Felicia", "boat": "Sailboat, 41 ft", "mmsi": "338245965" },
+    { "id": "nandji", "name": "Nandji", "channel": "Sailing Nandji - Frothlyfe", "boat": "Sailboat, 40 ft", "mmsi": "503056280" },
+    { "id": "ran", "name": "RAN II", "channel": "RAN Sailing", "boat": "Sailboat, 45 ft", "mmsi": "265781780" }
   ]
 }
